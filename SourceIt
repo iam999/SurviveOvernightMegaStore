@@ -1,0 +1,470 @@
+---- THE SPOT INC
+---- Goodluck Twinso
+
+--[[
+    ADMIN MENU V3 (HOME / ITEMS / ENEMIES) - FIXED HIGHLIGHT
+    -------------------------------------------------------
+    - Home tab with profile (always first)
+    - Items tab: list tools, "Goto" teleports player to item
+    - Enemies tab:
+         -> global highlight toggle (NO flashing)
+         -> list of enemies with teleport button
+    - UI refreshes lists every 3 seconds
+    - Highlights only change on toggle or new enemy spawn
+--]]
+
+-----------------------------------------------------
+-- SERVICES
+-----------------------------------------------------
+local Players = game:GetService("Players")
+local UserInputService = game:GetService("UserInputService")
+
+local player = Players.LocalPlayer
+local playerGui = player:WaitForChild("PlayerGui")
+
+-----------------------------------------------------
+-- CLEAN OLD VERSION
+-----------------------------------------------------
+local old = playerGui:FindFirstChild("AdminV3")
+if old then old:Destroy() end
+
+-----------------------------------------------------
+-- GUI CREATION
+-----------------------------------------------------
+local gui = Instance.new("ScreenGui")
+gui.Name = "AdminV3"
+gui.ResetOnSpawn = false
+gui.Parent = playerGui
+
+local main = Instance.new("Frame")
+main.Name = "Main"
+main.Size = UDim2.new(0, 620, 0, 380)
+main.Position = UDim2.new(0.5, -310, 0.5, -190)
+main.BackgroundColor3 = Color3.fromRGB(35, 35, 35)
+main.Active = true
+main.Parent = gui
+Instance.new("UICorner", main).CornerRadius = UDim.new(0, 12)
+
+-----------------------------------------------------
+-- TITLE BAR
+-----------------------------------------------------
+local title = Instance.new("Frame")
+title.Size = UDim2.new(1, 0, 0, 34)
+title.BackgroundColor3 = Color3.fromRGB(25,25,25)
+title.Parent = main
+Instance.new("UICorner", title).CornerRadius = UDim.new(0, 12)
+
+local titleText = Instance.new("TextLabel")
+titleText.BackgroundTransparency = 1
+titleText.Size = UDim2.new(1, -60, 1, 0)
+titleText.Position = UDim2.new(0, 10, 0, 0)
+titleText.Font = Enum.Font.SourceSansBold
+titleText.TextSize = 18
+titleText.Text = "BigSigma42's Mrbeast Supermarket Sim Menu"
+titleText.TextColor3 = Color3.fromRGB(255,255,255)
+titleText.TextXAlignment = Enum.TextXAlignment.Left
+titleText.Parent = title
+
+-- EXIT BUTTON
+local exit = Instance.new("TextButton")
+exit.Size = UDim2.new(0, 32, 0, 26)
+exit.Position = UDim2.new(1, -40, 0, 4)
+exit.Text = "X"
+exit.TextSize = 18
+exit.Font = Enum.Font.SourceSansBold
+exit.BackgroundColor3 = Color3.fromRGB(150,40,40)
+exit.TextColor3 = Color3.new(1,1,1)
+exit.Parent = title
+Instance.new("UICorner", exit).CornerRadius = UDim.new(0, 6)
+
+exit.MouseButton1Click:Connect(function()
+	gui.Enabled = false
+end)
+
+-----------------------------------------------------
+-- DRAGGING WINDOW
+-----------------------------------------------------
+local dragging = false
+local dragStart, startPos, dragInput
+
+title.InputBegan:Connect(function(i)
+	if i.UserInputType == Enum.UserInputType.MouseButton1 then
+		dragging = true
+		dragStart = i.Position
+		startPos = main.Position
+		i.Changed:Connect(function()
+			if i.UserInputState == Enum.UserInputState.End then dragging = false end
+		end)
+	end
+end)
+
+UserInputService.InputChanged:Connect(function(i)
+	if i == dragInput and dragging then
+		local delta = i.Position - dragStart
+		main.Position = UDim2.new(
+			startPos.X.Scale, startPos.X.Offset + delta.X,
+			startPos.Y.Scale, startPos.Y.Offset + delta.Y
+		)
+	end
+end)
+
+title.InputChanged:Connect(function(i)
+	if i.UserInputType == Enum.UserInputType.MouseMovement then
+		dragInput = i
+	end
+end)
+
+-----------------------------------------------------
+-- LEFT TAB BUTTONS
+-----------------------------------------------------
+local tabs = Instance.new("Frame")
+tabs.Size = UDim2.new(0, 140, 1, -34)
+tabs.Position = UDim2.new(0,0,0,34)
+tabs.BackgroundColor3 = Color3.fromRGB(30,30,30)
+tabs.Parent = main
+Instance.new("UICorner", tabs).CornerRadius = UDim.new(0,12)
+
+local tabLayout = Instance.new("UIListLayout", tabs)
+tabLayout.Padding = UDim.new(0,6)
+tabLayout.SortOrder = Enum.SortOrder.LayoutOrder
+
+local function makeTab(name, text, order)
+	local b = Instance.new("TextButton")
+	b.Name = name
+	b.Size = UDim2.new(1, -10, 0, 38)
+	b.Position = UDim2.new(0,5,0,0)
+	b.Font = Enum.Font.SourceSansBold
+	b.TextSize = 16
+	b.TextColor3 = Color3.new(1,1,1)
+	b.Text = text
+	b.BackgroundColor3 = Color3.fromRGB(45,45,45)
+	b.LayoutOrder = order
+	b.Parent = tabs
+	Instance.new("UICorner", b).CornerRadius = UDim.new(0,6)
+	return b
+end
+
+-- Home ALWAYS first now
+local homeBtn  = makeTab("Home","Home",1)
+local itemsBtn = makeTab("Items","Items",2)
+local enemyBtn = makeTab("Enemies","Enemies",3)
+
+-----------------------------------------------------
+-- PAGES
+-----------------------------------------------------
+local pages = Instance.new("Frame")
+pages.Size = UDim2.new(1, -140, 1, -34)
+pages.Position = UDim2.new(0,140,0,34)
+pages.BackgroundColor3 = Color3.fromRGB(40,40,40)
+pages.Parent = main
+Instance.new("UICorner", pages).CornerRadius = UDim.new(0,12)
+
+local function makePage(name)
+	local p = Instance.new("Frame")
+	p.Name = name
+	p.Size = UDim2.new(1,0,1,0)
+	p.BackgroundTransparency = 1
+	p.Visible = false
+	p.Parent = pages
+	return p
+end
+
+local homePage   = makePage("HomePage")
+local itemsPage  = makePage("ItemsPage")
+local enemyPage  = makePage("EnemyPage")
+
+local function switchPage(btn, page)
+	for _,b in ipairs(tabs:GetChildren()) do
+		if b:IsA("TextButton") then
+			b.BackgroundColor3 = Color3.fromRGB(45,45,45)
+		end
+	end
+	btn.BackgroundColor3 = Color3.fromRGB(80,80,80)
+
+	for _,p in ipairs(pages:GetChildren()) do
+		if p:IsA("Frame") then p.Visible = (p == page) end
+	end
+end
+
+homeBtn.MouseButton1Click:Connect(function() switchPage(homeBtn, homePage) end)
+itemsBtn.MouseButton1Click:Connect(function() switchPage(itemsBtn, itemsPage) end)
+enemyBtn.MouseButton1Click:Connect(function() switchPage(enemyBtn, enemyPage) end)
+
+switchPage(homeBtn, homePage)
+
+-----------------------------------------------------
+-- HOME PAGE UI
+-----------------------------------------------------
+local profile = Instance.new("ImageLabel")
+profile.Size = UDim2.new(0,120,0,120)
+profile.Position = UDim2.new(0,25,0,40)
+profile.BackgroundColor3 = Color3.fromRGB(60,60,60)
+profile.Parent = homePage
+Instance.new("UICorner", profile).CornerRadius = UDim.new(0,12)
+
+local welcome = Instance.new("TextLabel")
+welcome.Size = UDim2.new(1, -180, 0, 40)
+welcome.Position = UDim2.new(0,160,0,60)
+welcome.BackgroundTransparency = 1
+welcome.Font = Enum.Font.SourceSansBold
+welcome.TextColor3 = Color3.new(1,1,1)
+welcome.TextSize = 26
+welcome.Parent = homePage
+
+local thumb = Players:GetUserThumbnailAsync(
+	player.UserId,
+	Enum.ThumbnailType.HeadShot,
+	Enum.ThumbnailSize.Size180x180
+)
+profile.Image = thumb
+welcome.Text = "Welcome, " .. player.Name
+
+-----------------------------------------------------
+-- ITEMS TAB
+-----------------------------------------------------
+local itemList = Instance.new("ScrollingFrame")
+itemList.Size = UDim2.new(1, -10, 1, -10)
+itemList.Position = UDim2.new(0,5,0,5)
+itemList.BackgroundColor3 = Color3.fromRGB(30,30,30)
+itemList.ScrollBarThickness = 6
+itemList.CanvasSize = UDim2.new(0,0,0,0)
+itemList.Parent = itemsPage
+Instance.new("UICorner", itemList).CornerRadius = UDim.new(0,8)
+
+local itemLayout = Instance.new("UIListLayout", itemList)
+itemLayout.Padding = UDim.new(0,4)
+itemLayout:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(function()
+	itemList.CanvasSize = UDim2.new(0,0,0,itemLayout.AbsoluteContentSize.Y + 10)
+end)
+
+-----------------------------------------------------
+-- ENEMY TAB UI
+-----------------------------------------------------
+local toggleBtn = Instance.new("TextButton")
+toggleBtn.Size = UDim2.new(0,120,0,40)
+toggleBtn.Position = UDim2.new(0,10,0,10)
+toggleBtn.BackgroundColor3 = Color3.fromRGB(90,30,30)
+toggleBtn.Text = "Highlight (OFF)"
+toggleBtn.TextColor3 = Color3.new(1,1,1)
+toggleBtn.Font = Enum.Font.SourceSansBold
+toggleBtn.TextSize = 16
+toggleBtn.Parent = enemyPage
+Instance.new("UICorner", toggleBtn).CornerRadius = UDim.new(0,8)
+
+local enemyList = Instance.new("ScrollingFrame")
+enemyList.Size = UDim2.new(1, -140, 1, -10)
+enemyList.Position = UDim2.new(0,130,0,5)
+enemyList.BackgroundColor3 = Color3.fromRGB(30,30,30)
+enemyList.ScrollBarThickness = 6
+enemyList.Parent = enemyPage
+Instance.new("UICorner", enemyList).CornerRadius = UDim.new(0,8)
+
+local enemyLayout = Instance.new("UIListLayout", enemyList)
+enemyLayout.Padding = UDim.new(0,4)
+enemyLayout:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(function()
+	enemyList.CanvasSize = UDim2.new(0,0,0,enemyLayout.AbsoluteContentSize.Y + 10)
+end)
+
+-----------------------------------------------------
+-- HIGHLIGHT LOGIC (FIXED)
+-----------------------------------------------------
+local HIGHLIGHT_NAME = "__AdminEnemyHighlight"
+local highlightEnabled = false
+local enemiesFolderRef = nil
+local enemiesConn = nil
+
+local function addHighlightToEnemy(enemyModel)
+	if not enemyModel:IsA("Model") then return end
+	if enemyModel:FindFirstChild(HIGHLIGHT_NAME) then return end
+
+	local h = Instance.new("Highlight")
+	h.Name = HIGHLIGHT_NAME
+	h.FillColor = Color3.fromRGB(0,255,0)
+	h.OutlineColor = Color3.fromRGB(0,255,0)
+	h.FillTransparency = 0.5
+	h.OutlineTransparency = 0
+	h.Parent = enemyModel
+end
+
+local function removeHighlightFromEnemy(enemyModel)
+	local h = enemyModel:FindFirstChild(HIGHLIGHT_NAME)
+	if h then h:Destroy() end
+end
+
+local function applyHighlightAll()
+	if not enemiesFolderRef then return end
+
+	for _,enemy in ipairs(enemiesFolderRef:GetChildren()) do
+		if enemy:IsA("Model") then
+			if highlightEnabled then
+				addHighlightToEnemy(enemy)
+			else
+				removeHighlightFromEnemy(enemy)
+			end
+		end
+	end
+end
+
+local function hookEnemiesFolder(folder)
+	-- prevent double connections
+	if enemiesConn then enemiesConn:Disconnect() end
+	enemiesFolderRef = folder
+
+	-- if new enemies spawn while ON, highlight them automatically
+	enemiesConn = folder.ChildAdded:Connect(function(child)
+		if highlightEnabled and child:IsA("Model") then
+			addHighlightToEnemy(child)
+		end
+	end)
+
+	-- also clean highlight if model removed (optional)
+	folder.ChildRemoved:Connect(function(child)
+		-- nothing required, but safe to avoid leaks
+	end)
+end
+
+toggleBtn.MouseButton1Click:Connect(function()
+	highlightEnabled = not highlightEnabled
+
+	if highlightEnabled then
+		toggleBtn.Text = "Highlight (ON)"
+		toggleBtn.BackgroundColor3 = Color3.fromRGB(40,120,40)
+	else
+		toggleBtn.Text = "Highlight (OFF)"
+		toggleBtn.BackgroundColor3 = Color3.fromRGB(90,30,30)
+	end
+
+	applyHighlightAll() -- ONLY on toggle now
+end)
+
+-----------------------------------------------------
+-- LIST HELPERS
+-----------------------------------------------------
+local function clearChildren(frame)
+	for _,c in ipairs(frame:GetChildren()) do
+		if c:IsA("Frame") then c:Destroy() end
+	end
+end
+
+-----------------------------------------------------
+-- UPDATE ITEMS LIST
+-----------------------------------------------------
+local function updateItems()
+	local folder = workspace:FindFirstChild("Map")
+		and workspace.Map:FindFirstChild("Util")
+		and workspace.Map.Util:FindFirstChild("Items")
+
+	if not folder then
+		clearChildren(itemList)
+		return
+	end
+
+	clearChildren(itemList)
+
+	for _,item in ipairs(folder:GetChildren()) do
+		local f = Instance.new("Frame")
+		f.Size = UDim2.new(1,-10,0,34)
+		f.BackgroundColor3 = Color3.fromRGB(50,50,50)
+		f.Parent = itemList
+		Instance.new("UICorner", f).CornerRadius = UDim.new(0,6)
+
+		local lbl = Instance.new("TextLabel")
+		lbl.BackgroundTransparency = 1
+		lbl.Size = UDim2.new(0.65,0,1,0)
+		lbl.Position = UDim2.new(0,8,0,0)
+		lbl.Font = Enum.Font.SourceSans
+		lbl.TextSize = 16
+		lbl.TextColor3 = Color3.new(1,1,1)
+		lbl.Text = item.Name
+		lbl.TextXAlignment = Enum.TextXAlignment.Left
+		lbl.Parent = f
+
+		local gotoBtn = Instance.new("TextButton")
+		gotoBtn.Size = UDim2.new(0.28,0,0.8,0)
+		gotoBtn.Position = UDim2.new(0.7,0,0.1,0)
+		gotoBtn.BackgroundColor3 = Color3.fromRGB(0,90,160)
+		gotoBtn.Text = "Goto"
+		gotoBtn.TextSize = 16
+		gotoBtn.Font = Enum.Font.SourceSansBold
+		gotoBtn.TextColor3 = Color3.new(1,1,1)
+		gotoBtn.Parent = f
+		Instance.new("UICorner", gotoBtn).CornerRadius = UDim.new(0,6)
+
+		gotoBtn.MouseButton1Click:Connect(function()
+			local char = player.Character or player.CharacterAdded:Wait()
+			local root = char:WaitForChild("HumanoidRootPart")
+			root.CFrame = item:GetPivot() + Vector3.new(0,3,0)
+		end)
+	end
+end
+
+-----------------------------------------------------
+-- UPDATE ENEMIES LIST (NO highlight spam)
+-----------------------------------------------------
+local function updateEnemies()
+	local folder = workspace:FindFirstChild("Enemies")
+	if folder and folder:IsA("Folder") then
+		if enemiesFolderRef ~= folder then
+			hookEnemiesFolder(folder)
+			applyHighlightAll() -- apply once if ON
+		end
+	else
+		enemiesFolderRef = nil
+	end
+
+	if not folder then
+		clearChildren(enemyList)
+		return
+	end
+
+	clearChildren(enemyList)
+
+	for _,enemy in ipairs(folder:GetChildren()) do
+		if enemy:IsA("Model") then
+			local f = Instance.new("Frame")
+			f.Size = UDim2.new(1,-10,0,34)
+			f.BackgroundColor3 = Color3.fromRGB(50,50,50)
+			f.Parent = enemyList
+			Instance.new("UICorner", f).CornerRadius = UDim.new(0,6)
+
+			local lbl = Instance.new("TextLabel")
+			lbl.BackgroundTransparency = 1
+			lbl.Size = UDim2.new(0.65,0,1,0)
+			lbl.Position = UDim2.new(0,8,0,0)
+			lbl.Font = Enum.Font.SourceSans
+			lbl.TextSize = 16
+			lbl.TextColor3 = Color3.new(1,1,1)
+			lbl.TextXAlignment = Enum.TextXAlignment.Left
+			lbl.Text = enemy.Name
+			lbl.Parent = f
+
+			local tp = Instance.new("TextButton")
+			tp.Size = UDim2.new(0.28,0,0.8,0)
+			tp.Position = UDim2.new(0.7,0,0.1,0)
+			tp.BackgroundColor3 = Color3.fromRGB(0,90,160)
+			tp.Text = "Teleport"
+			tp.TextSize = 16
+			tp.Font = Enum.Font.SourceSansBold
+			tp.TextColor3 = Color3.new(1,1,1)
+			tp.Parent = f
+			Instance.new("UICorner", tp).CornerRadius = UDim.new(0,6)
+
+			tp.MouseButton1Click:Connect(function()
+				local char = player.Character or player.CharacterAdded:Wait()
+				local root = char:WaitForChild("HumanoidRootPart")
+				root.CFrame = enemy:GetPivot() + Vector3.new(0,4,0)
+			end)
+		end
+	end
+end
+
+-----------------------------------------------------
+-- AUTO REFRESH LISTS
+-----------------------------------------------------
+task.spawn(function()
+	while true do
+		pcall(updateItems)
+		pcall(updateEnemies)
+		task.wait(3)
+	end
+end)
